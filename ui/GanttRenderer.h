@@ -2,6 +2,7 @@
 #define GANTTRENDERER_H
 
 #include "../core/GanttBlock.h"
+#include "../core/Doctor.h"
 #include <iostream>
 #include <iomanip>
 #include <vector>
@@ -60,9 +61,15 @@ public:
         }
     }
 
-    static void printMultiCore(const vector<vector<GanttBlock>>& timelines) {
+    static void printMultiCore(const vector<vector<GanttBlock>>& timelines,
+                               const vector<Doctor>& doctors = {}) {
         for (size_t c = 0; c < timelines.size(); ++c) {
-            cout << "\n  [ Core " << c << " ]\n";
+            if (c < doctors.size()) {
+                cout << "\n  [ " << doctors[c].id << " | " << doctors[c].name
+                     << " (" << doctors[c].department << ") ]\n";
+            } else {
+                cout << "\n  [ Doctor " << c << " ]\n";
+            }
             printGantt(timelines[c]);
         }
     }

@@ -2,79 +2,73 @@
 #define WORKLOAD_H
 
 #include "../core/Process.h"
-#include "InputUtils.h"
 #include <iostream>
 #include <iomanip>
-#include <random>
+#include <vector>
 
 using namespace std;
 
 class Workload {
 public:
+    static string triageLabel(int prio) {
+        switch (prio) {
+            case 1: return "1-Critical";
+            case 2: return "2-Emergent";
+            case 3: return "3-Urgent";
+            case 4: return "4-LessUrg";
+            default: return "5-Minor";
+        }
+    }
+
     static vector<Process> getPreset(int id) {
         switch (id) {
             case 1:
-                return {Process("P1", 0, 8, 3), Process("P2", 1, 4, 1), Process("P3", 2, 9, 4), Process("P4", 3, 5, 2), Process("P5", 4, 2, 5)};
+                return {
+                    Process("ER-101", 0,  8, 3, "Aarav",  "High Fever"),
+                    Process("ER-102", 1,  4, 1, "Meera",  "Cardiac Arrest"),
+                    Process("ER-103", 2,  9, 4, "Rohan",  "Sprained Ankle"),
+                    Process("ER-104", 3,  5, 2, "Priya",  "Asthma Attack"),
+                    Process("ER-105", 4,  2, 5, "Kabir",  "Minor Cut")
+                };
             case 2:
-                return {Process("P1", 0, 24, 3), Process("P2", 1, 3, 2), Process("P3", 2, 3, 1), Process("P4", 3, 2, 4), Process("P5", 4, 4, 2)};
+                return {
+                    Process("ER-201", 0, 24, 3, "Vikram", "Deep Wound"),
+                    Process("ER-202", 1,  3, 2, "Sneha",  "Allergic React"),
+                    Process("ER-203", 2,  3, 1, "Arjun",  "Chest Pain"),
+                    Process("ER-204", 3,  2, 4, "Neha",   "Ear Infection"),
+                    Process("ER-205", 4,  4, 2, "Dev",    "Fracture")
+                };
             case 3:
-                return {Process("P1", 0, 10, 3), Process("P2", 2, 3, 1), Process("P3", 4, 2, 4), Process("P4", 6, 4, 2), Process("P5", 8, 1, 1)};
-            case 4:
-                return {Process("P1", 0, 12, 2), Process("P2", 0, 8, 1), Process("P3", 1, 15, 3), Process("P4", 2, 6, 2),
-                        Process("P5", 3, 9, 4), Process("P6", 4, 4, 1), Process("P7", 5, 10, 3), Process("P8", 6, 5, 2)};
-            case 5:
-                return {Process("P1", 0, 6, 2), Process("P2", 0, 8, 4), Process("P3", 0, 3, 1), Process("P4", 0, 7, 3), Process("P5", 0, 4, 5)};
+                return {
+                    Process("ER-301", 0, 12, 2, "Suresh", "Head Trauma"),
+                    Process("ER-302", 0,  8, 1, "Kavita", "Cardiac Arrest"),
+                    Process("ER-303", 1, 15, 3, "Manish", "Leg Fracture"),
+                    Process("ER-304", 2,  6, 2, "Divya",  "Chest Trauma"),
+                    Process("ER-305", 3,  9, 4, "Nikhil", "Bruises/Shock"),
+                    Process("ER-306", 4,  4, 1, "Tara",   "Airway Block"),
+                    Process("ER-307", 5, 10, 3, "Amit",   "Arm Dislocat"),
+                    Process("ER-308", 6,  5, 2, "Riya",   "Internal Bleed")
+                };
             default:
                 return getPreset(1);
         }
     }
 
-    static vector<Process> generateRandom(int count, int max_arr, int min_bst, int max_bst, int max_pri) {
-        vector<Process> procs;
-        random_device rd;
-        mt19937 gen(rd());
-        uniform_int_distribution<> d_arr(0, max_arr);
-        uniform_int_distribution<> d_bst(min_bst, max_bst);
-        uniform_int_distribution<> d_pri(1, max_pri);
-
-        for (int i = 1; i <= count; ++i) {
-            procs.emplace_back("P" + to_string(i), d_arr(gen), d_bst(gen), d_pri(gen));
-        }
-        return procs;
-    }
-
-    static vector<Process> enterManual() {
-        int n = InputUtils::readInt("Enter process count (1-20): ", 1, 20);
-        vector<Process> procs;
-
-        for (int i = 1; i <= n; ++i) {
-            cout << "\n[ Process " << i << " ]\n";
-            cout << "  Process ID (default P" << i << "): ";
-            string pid;
-            getline(cin, pid);
-            if (pid.empty()) pid = "P" + to_string(i);
-
-            int arr = InputUtils::readInt("  Arrival Time (>= 0): ", 0, 1000);
-            int bst = InputUtils::readInt("  Burst Time   (>= 1): ", 1, 1000);
-            int pri = InputUtils::readInt("  Priority     (1-99): ", 1, 99);
-            procs.emplace_back(pid, arr, bst, pri);
-        }
-        return procs;
-    }
-
     static void printTable(const vector<Process>& procs) {
-        cout << "\n  ┌────────────┬──────────────┬────────────┬──────────┐\n";
-        cout << "  │ Process ID │ Arrival Time │ Burst Time │ Priority │\n";
-        cout << "  ├────────────┼──────────────┼────────────┼──────────┤\n";
+        cout << "\n  ┌────────────┬────────────┬─────────────────┬─────────┬───────────┬────────────┐\n";
+        cout << "  │ Patient ID │ Name       │ Condition       │ Arrival │ Treatment │ Triage     │\n";
+        cout << "  ├────────────┼────────────┼─────────────────┼─────────┼───────────┼────────────┤\n";
         for (const auto& p : procs) {
-            cout << " │ " << left << setw(10) << p.id
-                 << " │ " << right << setw(12) << p.arrival_time
-                 << " │ " << right << setw(10) << p.burst_time
-                 << " │ " << right << setw(8) << p.priority << " │\n";
+            cout << "  │ " << left << setw(10) << p.id.substr(0, 10)
+                 << " │ " << left << setw(10) << p.name.substr(0, 10)
+                 << " │ " << left << setw(15) << p.condition.substr(0, 15)
+                 << " │ " << right << setw(7) << p.arrival_time
+                 << " │ " << right << setw(9) << p.burst_time
+                 << " │ " << left << setw(10) << triageLabel(p.priority) << " │\n";
         }
-        cout << "  └────────────┴──────────────┴────────────┴──────────┘\n";
-        cout << "  Total: " << procs.size() << " processes | Priority: Lower number = Higher priority\n";
+        cout << "  └────────────┴────────────┴─────────────────┴─────────┴───────────┴────────────┘\n";
+        cout << "  Total: " << procs.size() << " patients | Triage: 1 (Critical) is highest priority\n";
     }
 };
 
-#endif // WORKLOAD_H
+#endif

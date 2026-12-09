@@ -2,8 +2,6 @@
 #define SCHEDULER_H
 
 #include "FCFS.h"
-#include "SJF.h"
-#include "SRTF.h"
 #include "PriorityNP.h"
 #include "PriorityP.h"
 #include "RoundRobin.h"
@@ -13,8 +11,6 @@
 class Scheduler {
 public:
     static SimulationResult runFCFS(vector<Process> p) { return FCFS::run(p); }
-    static SimulationResult runSJF(vector<Process> p) { return SJF::run(p); }
-    static SimulationResult runSRTF(vector<Process> p) { return SRTF::run(p); }
     static SimulationResult runPriority(vector<Process> p) { return PriorityNP::run(p); }
     static SimulationResult runPriorityPreemptive(vector<Process> p) { return PriorityP::run(p); }
     static SimulationResult runRoundRobin(vector<Process> p, int q) { return RoundRobin::run(p, q); }
@@ -24,7 +20,7 @@ public:
         for (auto& p : procs) p.reset();
 
         SimulationResult res;
-        string names[] = {"FCFS", "SJF", "SRTF", "Priority (NP)", "Priority (Preemptive)", "Round Robin"};
+        string names[] = {"FCFS", "Priority (NP)", "Priority (Preemptive)", "Round Robin"};
         string mode = global_q ? "Global Queue" : "Per-Core Queues";
 
         if (global_q) res = GlobalQueue::run(algo_idx, cores, procs, quantum);
@@ -38,4 +34,4 @@ public:
     }
 };
 
-#endif // SCHEDULER_H
+#endif

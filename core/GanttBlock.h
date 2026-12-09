@@ -13,8 +13,13 @@ struct GanttBlock {
     int end_time = 0;
     bool is_idle = false;
 
-    GanttBlock(string p, int core, int start, int end, bool idle = false)
-        : pid(move(p)), core_id(core), start_time(start), end_time(end), is_idle(idle) {}
+    GanttBlock(string p, int core, int start, int end, bool idle = false) {
+        pid = p;
+        core_id = core;
+        start_time = start;
+        end_time = end;
+        is_idle = idle;
+    }
 
     int duration() const {
         return end_time - start_time;

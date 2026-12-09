@@ -1,0 +1,5 @@
+id,name,department,on_duty
+DOC-1,Dr. Sharma,Emergency,1
+DOC-2,Dr. Patel,Cardiology,1
+DOC-3,Dr. Nair,Trauma,1
+DOC-4,Dr. Verma,General,0

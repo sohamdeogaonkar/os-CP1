@@ -1,0 +1,6 @@
+id,name,condition,arrival,treatment,triage
+ER-101,Aarav,High Fever,0,8,3
+ER-102,Meera,Cardiac Arrest,1,4,1
+ER-103,Rohan,Sprained Ankle,2,9,4
+ER-104,Priya,Asthma Attack,3,5,2
+ER-105,Kabir,Minor Cut,4,2,5

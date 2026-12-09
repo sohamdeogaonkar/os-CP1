@@ -4,84 +4,283 @@
 #include "Workload.h"
 #include "GanttRenderer.h"
 #include "TablePrinter.h"
+#include "../core/Database.h"
+#include "../core/LiveDispatch.h"
 #include "../schedulers/Scheduler.h"
 
 using namespace std;
 
-class Menu {
-public:
-    static vector<Process> selectWorkload() {
-        cout << "\n── Workload Selection ──────────────────────────────────────────\n";
-        cout << "  1. Load Preset\n  2. Enter Processes Manually\n  3. Generate Random Workload\n";
-        int opt = InputUtils::readInt("Choose [1-3]: ", 1, 3);
+namespace Menu {
+    inline vector<Doctor> getActiveDoctors(const vector<Doctor>& all_docs) {
+        vector<Doctor> active;
+        for (int i = 0; i < (int)all_docs.size(); ++i) {
+            if (all_docs[i].on_duty) active.push_back(all_docs[i]);
+        }
+        return active;
+    }
 
-        if (opt == 1) {
-            cout << "\n  1. Preset 1\n  2. Preset 2\n  3. Preset 3\n  4. Preset 4\n  5. Preset 5\n";
-            return Workload::getPreset(InputUtils::readInt("Select [1-5]: ", 1, 5));
-        } else if (opt == 2) {
-            return Workload::enterManual();
-        } else {
-            int cnt = InputUtils::readInt("Count (1-20): ", 1, 20);
-            int arr = InputUtils::readInt("Max Arrival (0-50): ", 0, 50);
-            int min_b = InputUtils::readInt("Min Burst (1-20): ", 1, 20);
-            int max_b = InputUtils::readInt("Max Burst (" + to_string(min_b) + "-50): ", min_b, 50);
-            int pri = InputUtils::readInt("Max Priority (1-10): ", 1, 10);
-            return Workload::generateRandom(cnt, arr, min_b, max_b, pri);
+    inline void printDoctorsTable(const vector<Doctor>& docs) {
+        cout << "\n"
+        cout << "  ┌──────────┬──────────────┬─────────────────┬───────────┐\n";
+        cout << "  │ DoctorID │ Name         │ Department      │ Status    │\n";
+        cout << "  ├──────────┼──────────────┼─────────────────┼───────────┤\n";
+        for (int i = 0; i < (int)docs.size(); ++i) {
+            const Doctor& d = docs[i];
+            cout << "  │ " << left << setw(8) << d.id.substr(0, 8)
+                 << " │ " << left << setw(12) << d.name.substr(0, 12)
+                 << " │ " << left << setw(15) << d.department.substr(0, 15)
+                 << " │ " << left << setw(9) << (d.on_duty ? "On-Duty" : "Off-Duty") << " │\n";
+        }
+        cout << "  └──────────┴──────────────┴─────────────────┴───────────┘\n";
+    }
+
+    inline void handlePatientDB() {
+        bool back = false;
+        while (!back) {
+            vector<Process> patients = Database::loadPatients();
+            cout << "\n── Patient Records (data/patients.csv) ─────────────────────────\n";
+            cout << "  1. View All Patients (" << patients.size() << ")\n";
+            cout << "  2. Register New Patient\n";
+            cout << "  3. Update Patient Triage / Treatment\n";
+            cout << "  4. Discharge / Delete Patient\n";
+            cout << "  5. Load Preset into DB\n";
+            cout << "  6. Back to Main Menu\n";
+
+            int opt = InputUtils::readInt("Select [1-6]: ", 1, 6);
+            if (opt == 1) {
+                Workload::printTable(patients);
+                InputUtils::pause();
+            } else if (opt == 2) {
+                cout << "\n[ Register New Patient ]\n";
+                cout << "  Patient ID (default ER-" << (101 + patients.size()) << "): ";
+                string pid;
+                getline(cin, pid);
+                if (pid.empty()) pid = "ER-" + to_string(101 + patients.size());
+
+                cout << "  Patient Name: ";
+                string pname;
+                getline(cin, pname);
+                if (pname.empty()) pname = "Patient";
+
+                cout << "  Condition: ";
+                string cond;
+                getline(cin, cond);
+                if (cond.empty()) cond = "General";
+
+                int arr = InputUtils::readInt("  Arrival Time in mins (>= 0): ", 0, 1000);
+                int bst = InputUtils::readInt("  Treatment Duration in mins (>= 1): ", 1, 1000);
+                int pri = InputUtils::readInt("  Triage Level (1=Critical .. 5=Minor): ", 1, 5);
+
+                patients.push_back(Process(pid, arr, bst, pri, pname, cond));
+                Database::savePatients(patients);
+                cout << "  Patient " << pid << " saved.\n";
+                InputUtils::pause();
+            } else if (opt == 3) {
+                Workload::printTable(patients);
+                cout << "  Enter Patient ID to update: ";
+                string pid;
+                getline(cin, pid);
+                bool updated = false;
+                for (int i = 0; i < (int)patients.size(); ++i) {
+                    if (patients[i].id == pid) {
+                        patients[i].priority = InputUtils::readInt("  New Triage Level (1=Critical .. 5=Minor): ", 1, 5);
+                        patients[i].burst_time = InputUtils::readInt("  New Treatment Duration in mins (>= 1): ", 1, 1000);
+                        patients[i].remaining_time = patients[i].burst_time;
+                        updated = true;
+                        break;
+                    }
+                }
+                if (updated) {
+                    Database::savePatients(patients);
+                    cout << "  Patient " << pid << " updated.\n";
+                } else {
+                    cout << "  Patient '" << pid << "' not found.\n";
+                }
+                InputUtils::pause();
+            } else if (opt == 4) {
+                Workload::printTable(patients);
+                cout << "  Enter Patient ID to discharge/delete: ";
+                string pid;
+                getline(cin, pid);
+                bool removed = false;
+                for (int i = 0; i < (int)patients.size(); ++i) {
+                    if (patients[i].id == pid) {
+                        patients.erase(patients.begin() + i);
+                        removed = true;
+                        break;
+                    }
+                }
+                if (removed) {
+                    Database::savePatients(patients);
+                    cout << "  Patient " << pid << " discharged.\n";
+                } else {
+                    cout << "  Patient '" << pid << "' not found.\n";
+                }
+                InputUtils::pause();
+            } else if (opt == 5) {
+                cout << "\n  1. Preset 1\n  2. Preset 2\n  3. Preset 3\n";
+                int sc = InputUtils::readInt("Select Preset [1-3]: ", 1, 3);
+                Database::savePatients(Workload::getPreset(sc));
+                cout << "  Preset " << sc << " loaded into data/patients.csv.\n";
+                InputUtils::pause();
+            } else {
+                back = true;
+            }
         }
     }
 
-    static void handleSingleCore() {
-        vector<Process> workload = selectWorkload();
-        Workload::printTable(workload);
-        cout << "\nAlgorithms: 1. FCFS  2. SJF  3. SRTF  4. Priority (NP)  5. Priority (P)  6. RR\n";
-        int algo = InputUtils::readInt("Choose [1-6]: ", 1, 6);
-        int q = (algo == 6) ? InputUtils::readInt("Quantum (>= 1): ", 1, 100) : 2;
+    inline void handleDoctorDB() {
+        bool back = false;
+        while (!back) {
+            vector<Doctor> docs = Database::loadDoctors();
+            cout << "\n── Doctor Roster (data/doctors.csv) ────────────────────────────\n";
+            printDoctorsTable(docs);
+            cout << "  1. Add New Doctor\n";
+            cout << "  2. Toggle Doctor On-Duty / Off-Duty\n";
+            cout << "  3. Remove Doctor\n";
+            cout << "  4. Back to Main Menu\n";
+
+            int opt = InputUtils::readInt("Select [1-4]: ", 1, 4);
+            if (opt == 1) {
+                cout << "  Doctor ID (default DOC-" << (docs.size() + 1) << "): ";
+                string did;
+                getline(cin, did);
+                if (did.empty()) did = "DOC-" + to_string(docs.size() + 1);
+
+                cout << "  Doctor Name (e.g. Dr. Rao): ";
+                string dname;
+                getline(cin, dname);
+                if (dname.empty()) dname = "Dr. Guest";
+
+                cout << "  Department (e.g. Emergency, Pediatrics): ";
+                string dept;
+                getline(cin, dept);
+                if (dept.empty()) dept = "Emergency";
+
+                docs.push_back(Doctor(did, dname, dept, true));
+                Database::saveDoctors(docs);
+                cout << "  Added " << dname << " (On-Duty).\n";
+                InputUtils::pause();
+            } else if (opt == 2) {
+                cout << "  Enter Doctor ID to toggle status: ";
+                string did;
+                getline(cin, did);
+                bool found = false;
+                for (int i = 0; i < (int)docs.size(); ++i) {
+                    if (docs[i].id == did) {
+                        docs[i].on_duty = !docs[i].on_duty;
+                        found = true;
+                        cout << "  " << docs[i].name << " is now " << (docs[i].on_duty ? "On-Duty" : "Off-Duty") << ".\n";
+                        break;
+                    }
+                }
+                if (found) Database::saveDoctors(docs);
+                else cout << "  Doctor '" << did << "' not found.\n";
+                InputUtils::pause();
+            } else if (opt == 3) {
+                cout << "  Enter Doctor ID to remove: ";
+                string did;
+                getline(cin, did);
+                bool removed = false;
+                for (int i = 0; i < (int)docs.size(); ++i) {
+                    if (docs[i].id == did) {
+                        docs.erase(docs.begin() + i);
+                        removed = true;
+                        break;
+                    }
+                }
+                if (removed) {
+                    Database::saveDoctors(docs);
+                    cout << "  Doctor " << did << " removed.\n";
+                } else {
+                    cout << "  Doctor '" << did << "' not found.\n";
+                }
+                InputUtils::pause();
+            } else {
+                back = true;
+            }
+        }
+    }
+
+    inline void handleScheduling() {
+        vector<Process> patients = Database::loadPatients();
+        vector<Doctor> active_docs = getActiveDoctors(Database::loadDoctors());
+
+        if (patients.empty()) {
+            cout << "\n  No patients in database.\n";
+            InputUtils::pause();
+            return;
+        }
+        if (active_docs.empty()) {
+            cout << "\n  No On-Duty doctors available.\n";
+            InputUtils::pause();
+            return;
+        }
+
+        cout << "\n── Active ER Shift ─────────────────────────────────────────────\n";
+        cout << "  On-Duty Doctors (" << active_docs.size() << "): ";
+        for (int i = 0; i < (int)active_docs.size(); ++i) {
+            cout << active_docs[i].name << (i + 1 < (int)active_docs.size() ? ", " : "\n");
+        }
+        Workload::printTable(patients);
+
+        cout << "\nTriage Policy: 1. FCFS  2. Priority (NP)  3. Priority (P)  4. Round Robin\n";
+        int a_idx = InputUtils::readInt("Choose [1-4]: ", 1, 4) - 1;
+        int q = (a_idx == 3) ? InputUtils::readInt("Time Slice / Quantum in mins (>= 1): ", 1, 100) : 2;
 
         SimulationResult res;
-        if (algo == 1) res = Scheduler::runFCFS(workload);
-        else if (algo == 2) res = Scheduler::runSJF(workload);
-        else if (algo == 3) res = Scheduler::runSRTF(workload);
-        else if (algo == 4) res = Scheduler::runPriority(workload);
-        else if (algo == 5) res = Scheduler::runPriorityPreemptive(workload);
-        else res = Scheduler::runRoundRobin(workload, q);
+        if (active_docs.size() == 1) {
+            if (a_idx == 0) res = Scheduler::runFCFS(patients);
+            else if (a_idx == 1) res = Scheduler::runPriority(patients);
+            else if (a_idx == 2) res = Scheduler::runPriorityPreemptive(patients);
+            else res = Scheduler::runRoundRobin(patients, q);
 
-        cout << "\n── Gantt Chart ─────────────────────────────────────────────────\n";
-        if (!res.core_timelines.empty()) GanttRenderer::printGantt(res.core_timelines[0]);
-        TablePrinter::printTable(res);
+            cout << "\n── Doctor Timeline (" << active_docs[0].name << ") ─────────────────────────\n";
+            if (!res.core_timelines.empty()) GanttRenderer::printGantt(res.core_timelines[0]);
+        } else {
+            cout << "\nQueue Mode: 1. Shared Waiting Room (Global Queue)  2. Per-Doctor Queue (Work Stealing)\n";
+            bool global_q = (InputUtils::readInt("Choose [1-2]: ", 1, 2) == 1);
+            res = Scheduler::runMultiCore(a_idx, (int)active_docs.size(), global_q, patients, q);
+            cout << "\n── Multi-Doctor Treatment Timelines ────────────────────────────\n";
+            GanttRenderer::printMultiCore(res.core_timelines, active_docs);
+        }
+
+        TablePrinter::printTable(res, active_docs);
         TablePrinter::printSummary(res);
         InputUtils::pause();
     }
 
-    static void handleMultiCore() {
-        vector<Process> workload = selectWorkload();
-        Workload::printTable(workload);
-        cout << "\nCores: 1. 2 Cores  2. 4 Cores  3. 8 Cores  4. Custom (1-16)\n";
-        int c_opt = InputUtils::readInt("Choose [1-4]: ", 1, 4);
-        int cores = (c_opt == 1) ? 2 : (c_opt == 2) ? 4 : (c_opt == 3) ? 8 : InputUtils::readInt("Cores (1-16): ", 1, 16);
-        cout << "\nQueue: 1. Global Queue  2. Per-Core Queue (Work Stealing)\n";
-        bool global_q = (InputUtils::readInt("Choose [1-2]: ", 1, 2) == 1);
-        cout << "\nAlgorithms: 1. FCFS  2. SJF  3. SRTF  4. Priority (NP)  5. Priority (P)  6. RR\n";
-        int a_idx = InputUtils::readInt("Choose [1-6]: ", 1, 6) - 1;
-        int q = (a_idx == 5) ? InputUtils::readInt("Quantum (>= 1): ", 1, 100) : 2;
+    inline void handleComparison() {
+        vector<Process> patients = Database::loadPatients();
+        vector<Doctor> active_docs = getActiveDoctors(Database::loadDoctors());
+        if (patients.empty()) {
+            cout << "\n  No patients in database.\n";
+            InputUtils::pause();
+            return;
+        }
 
-        SimulationResult res = Scheduler::runMultiCore(a_idx, cores, global_q, workload, q);
-        GanttRenderer::printMultiCore(res.core_timelines);
-        TablePrinter::printTable(res);
-        TablePrinter::printSummary(res);
-        InputUtils::pause();
-    }
-
-    static void handleComparison() {
-        vector<Process> workload = selectWorkload();
-        Workload::printTable(workload);
-        int q = InputUtils::readInt("Round Robin Quantum (>= 1): ", 1, 50);
+        cout << "\n── Active Shift Summary ────────────────────────────────────────\n";
+        cout << "  On-Duty Doctors (" << active_docs.size() << "): ";
+        for (int i = 0; i < (int)active_docs.size(); ++i) {
+            cout << active_docs[i].name << " (" << active_docs[i].department << ")"
+                 << (i + 1 < (int)active_docs.size() ? ", " : "\n");
+        }
+        Workload::printTable(patients);
+        int q = InputUtils::readInt("Round Robin Quantum in mins (>= 1): ", 1, 50);
         vector<SimulationResult> results = {
-            Scheduler::runFCFS(workload), Scheduler::runSJF(workload), Scheduler::runSRTF(workload),
-            Scheduler::runPriority(workload), Scheduler::runPriorityPreemptive(workload), Scheduler::runRoundRobin(workload, q)
+            Scheduler::runFCFS(patients), Scheduler::runPriority(patients),
+            Scheduler::runPriorityPreemptive(patients), Scheduler::runRoundRobin(patients, q)
         };
         TablePrinter::printComparison(results);
         InputUtils::pause();
     }
-};
 
-#endif // MENU_H
+    inline void handleLiveDispatch() {
+        vector<Process> patients = Database::loadPatients();
+        vector<Doctor> active_docs = getActiveDoctors(Database::loadDoctors());
+        runLiveDispatch(patients, active_docs);
+        InputUtils::pause();
+    }
+}
+
+#endif

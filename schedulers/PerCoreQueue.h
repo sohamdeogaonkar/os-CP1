@@ -15,9 +15,7 @@ public:
         int n = static_cast<int>(procs.size()), done = 0, t = 0;
 
         auto is_better = [&](int a, int b) {
-            if (algo_idx == 1 && procs[a].burst_time != procs[b].burst_time) return procs[a].burst_time < procs[b].burst_time;
-            if (algo_idx == 2 && procs[a].remaining_time != procs[b].remaining_time) return procs[a].remaining_time < procs[b].remaining_time;
-            if ((algo_idx == 3 || algo_idx == 4) && procs[a].priority != procs[b].priority) return procs[a].priority < procs[b].priority;
+            if ((algo_idx == 1 || algo_idx == 2) && procs[a].priority != procs[b].priority) return procs[a].priority < procs[b].priority;
             return procs[a].arrival_time < procs[b].arrival_time;
         };
 
@@ -36,13 +34,12 @@ public:
                 }
             }
 
-            if (algo_idx != 5) {
+            if (algo_idx != 3) {
                 for (int c = 0; c < num_cores; ++c) {
                     if (cores[c].local.size() > 1) sort(cores[c].local.begin(), cores[c].local.end(), is_better);
                 }
             }
 
-            // Work Stealing
             for (int c = 0; c < num_cores; ++c) {
                 if (cores[c].running == -1 && cores[c].local.empty()) {
                     int max_c = -1; size_t max_len = 1;
@@ -74,7 +71,7 @@ public:
                     if (p.remaining_time == 0) {
                         p.completion_time = t + 1; p.is_completed = true; done++;
                         load[c] -= p.burst_time; cores[c].running = -1;
-                    } else if (algo_idx == 5 && cores[c].slice >= quantum) {
+                    } else if (algo_idx == 3 && cores[c].slice >= quantum) {
                         cores[c].running = -1; cores[c].slice = 0; cores[c].local.push_back(idx);
                     }
                 } else {
